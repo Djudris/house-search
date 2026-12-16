@@ -23,3 +23,5 @@ Run `node scan.mjs --flats` to update the initial flats snapshot. The Refresh li
 ## Pagination and shared saves
 
 Both tabs show 24 properties per page, with 48 and 96 also available. Filters reset to the first page. Everyone on the site uses the same saved list; changes sync automatically within ten seconds. Browser favourites migrate once when loading this update. See [the shared saves service](services/shared-saves/README.md).
+
+The open page reloads published listing snapshots every minute and when brought back into view. The scan status shows the age of the last successful scan and marks it overdue after 15 minutes. A fresh page check is distinct from a fresh SS.com crawl: GitHub scheduled workflows can be delayed.

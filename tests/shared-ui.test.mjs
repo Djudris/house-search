@@ -1,18 +1,18 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';
-import {pageHTML} from '../dist/server/index.js';import {paginate} from '../web/view-model.mjs';
+import {pageHTML} from '../dist/server/index.js';import {paginate,scanFreshness} from '../web/view-model.mjs';
 test('pagination bounds pages and sizes without dropping or repeating properties',()=>{
  const items=Array.from({length:53},(_,id)=>({id}));const all=[];
  for(let page=1;page<=3;page++)all.push(...paginate(items,page,24).items);assert.deepEqual(all,items);
  assert.equal(paginate(items,999,24).page,3);assert.equal(paginate(items,0,24).page,1);assert.equal(paginate([],1,24).from,0);assert.equal(paginate(items,5,48).page,2);assert.equal(paginate(items,1,7).pageSize,24);
 });
 function browser(snapshot,store,localSeed={}){
- const selectors=['#search','#sort','#budget','#area','#riga-buildings','#page-size','#regions','#sources','#status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
+ const selectors=['#search','#sort','#budget','#area','#riga-buildings','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
  const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'price','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
  const regions=['riga','riga-region'].map(value=>({value,checked:true,addEventListener(){}}));
- const intervals=[];const local=new Map(Object.entries(localSeed));
+ const intervals=[],events={};let failSnapshot=false;const local=new Map(Object.entries(localSeed));
  const fetchFn=async(url,options={})=>{
   const path=new URL(url,'https://djudris.github.io/house-search/').pathname;
-  if(path.endsWith('/data/flats-snapshot.json'))return Response.json(snapshot);
+  if(path.endsWith('/data/flats-snapshot.json')){if(failSnapshot)throw Error('offline');return Response.json(snapshot);}
   if(path==='/api/session')return Response.json({token:'test-session'});
   if(path==='/api/saves'){
    if(options.method==='PUT'){const listing=JSON.parse(options.body).listing;store.set(listing.id,listing);return Response.json({saved:true})}
@@ -20,9 +20,9 @@ function browser(snapshot,store,localSeed={}){
    return Response.json({listings:[...store.values()]});
   }throw Error('Unexpected request '+path);
  };
- const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:fn=>intervals.push(fn),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(){}}});
+ const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:(fn,ms)=>intervals.push({fn,ms}),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(name,fn){events[name]=fn}}});
  const html=pageHTML('flats',true);vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1],context);
- return {elements,context,intervals,local};
+ return {elements,context,intervals,local,events,replaceSnapshot(value){snapshot=value},failSnapshot(value){failSnapshot=value}};
 }
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve))};
 const snapshot={data:Array.from({length:53},(_,n)=>({id:'/msg/lv/real-estate/flats/riga/centre/test'+n+'.html',url:'https://www.ss.com/msg/lv/real-estate/flats/riga/centre/test'+n+'.html',type:'flats',region:'riga',regionName:'Rīga',price:50000+n,rooms:3,building:'602.',area:60,title:'Apartment '+n,location:'Rīga'})),report:{at:new Date().toISOString(),complete:true,errors:[]}};
@@ -42,4 +42,20 @@ test('all buildings default, page navigation, and saves sync between two browser
 test('previous local favourites migrate to the shared list once without re-adding later removals',async()=>{
  const old=snapshot.data[2],store=new Map(),one=browser(snapshot,store,{favourites:JSON.stringify([old.id]),flats:JSON.stringify(snapshot.data)});await settle();assert(store.has(old.id));assert.equal(one.local.get('shared-saves-migrated-v1'),'true');
  await one.elements.get('#grid').onclick({target:{closest:()=>({dataset:{save:old.id}})}});assert(!store.has(old.id));await vm.runInContext('migrateLocalSaves()',one.context);assert(!store.has(old.id));
+});
+
+test('new listing snapshots refresh automatically and when a hidden tab becomes visible',async()=>{
+ const one=browser(snapshot,new Map());await settle();const poll=one.intervals.find(x=>x.ms===60000);assert(poll);
+ const extra={...snapshot.data[0],id:'/msg/lv/real-estate/flats/riga/centre/fresh.html',title:'New arrival'};
+ one.replaceSnapshot({...snapshot,data:[...snapshot.data,extra],report:{...snapshot.report,at:new Date(Date.now()+1000).toISOString()}});
+ await poll.fn();assert.match(one.elements.get('#count').textContent,/54 matching/);assert.match(one.elements.get('#listing-sync-status').textContent,/1 new listings received/);
+ one.context.document.visibilityState='hidden';one.replaceSnapshot({...snapshot,data:[...snapshot.data,extra,{...extra,id:extra.id+'2'}],report:{...snapshot.report,at:new Date(Date.now()+2000).toISOString()}});
+ await poll.fn();assert.match(one.elements.get('#count').textContent,/54 matching/);
+ one.context.document.visibilityState='visible';one.events.visibilitychange();await settle();assert.match(one.elements.get('#count').textContent,/55 matching/);
+ one.failSnapshot(true);await poll.fn();assert.match(one.elements.get('#listing-sync-status').textContent,/Could not check/);assert.match(one.elements.get('#count').textContent,/55 matching/);
+});
+test('old successful scans are marked overdue and partial scans retain the last complete timestamp',()=>{
+ const now=Date.now(),old=new Date(now-3*60*60*1000).toISOString();assert(scanFreshness({complete:true,at:old},now).overdue);
+ const recent=new Date(now-5*60*1000).toISOString();assert(!scanFreshness({complete:true,at:recent},now).overdue);
+ assert.equal(scanFreshness({complete:false,at:new Date(now).toISOString(),lastCompleteAt:old},now).ageMinutes,180);
 });

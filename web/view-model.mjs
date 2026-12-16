@@ -6,3 +6,9 @@ export function paginate(items,page=1,pageSize=24){
  return {items:items.slice(start,start+size),page:current,pages,total:items.length,from:items.length?start+1:0,to:Math.min(start+size,items.length),pageSize:size};
 }
 export function isPropertyType(listing,type){return (listing.type||(listing.id.includes('/flats/')?'flats':'houses'))===type;}
+export function scanFreshness(report,now=Date.now()){
+ const at=report?.complete?report.at:report?.lastCompleteAt;
+ const timestamp=at?Date.parse(at):NaN;
+ const ageMinutes=Number.isFinite(timestamp)?Math.max(0,Math.floor((now-timestamp)/60000)):null;
+ return {ageMinutes,overdue:ageMinutes===null||ageMinutes>=15,lastCompleteAt:at||null};
+}

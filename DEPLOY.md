@@ -27,7 +27,7 @@ Existing listings are the baseline, so setup does not announce hundreds of old o
 
 ## Schedule and failures
 
-`.github/workflows/property-monitor.yml` requests a run at minutes 2, 7, 12, …, 57 of every hour (UTC), i.e. every five minutes. This is a requested cadence, not a five-minute delivery guarantee: GitHub can delay or drop scheduled jobs. If strict timing becomes essential, use a paid reliable scheduler or an always-on server.
+`.github/workflows/property-monitor.yml` requests a run every five minutes (UTC), using the standard `*/5 * * * *` expression. This is a requested cadence, not a five-minute delivery guarantee: GitHub can delay or drop scheduled jobs. If strict timing becomes essential, use a paid reliable scheduler or an always-on server.
 
 Every run scans all configured results pages for both houses and flats. On a partial source failure, old results from failed regions remain visible with an incomplete-scan status; notifications are withheld for that property type until a full scan succeeds. GitHub Actions reports scan and notification failures. Check the latest scan timestamp in the dashboard and the workflow run logs. GitHub can disable public-repository schedules after 60 days without repository activity; re-enable if needed. Source blocking or rate limits can interrupt retrieval.
 
@@ -41,7 +41,7 @@ npm run build
 npm start
 ```
 
-`npm run build` writes the standalone hosted dashboard to `public/`. Houses use `index.html`; flats use `flats.html`. Hosted Reload listings reads the latest scheduled snapshot; it does not start a server-side crawl. Photos use the larger SS.com image URLs.
+`npm run build` writes the standalone hosted dashboard to `public/`. Houses use `index.html`; flats use `flats.html`. The open dashboard checks for published listing snapshots every minute and on returning to the tab. Reload listings checks immediately; it does not start a server-side crawl. Scans older than 15 minutes are clearly marked overdue. Photos use the larger SS.com image URLs.
 
 To manually run the scheduled scan without sending notifications:
 

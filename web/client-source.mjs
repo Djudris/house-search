@@ -1,5 +1,5 @@
-import {paginate,isPropertyType} from './view-model.mjs';
-export const clientCode=`const paginate=${paginate.toString()};const isPropertyType=${isPropertyType.toString()};`+String.raw`
+import {paginate,isPropertyType,scanFreshness} from './view-model.mjs';
+export const clientCode=`const paginate=${paginate.toString()};const isPropertyType=${isPropertyType.toString()};const scanFreshness=${scanFreshness.toString()};`+String.raw`
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
@@ -10,7 +10,12 @@ const imageURL=image=>staticMode?image.replace(/\.th2?\.(jpg|jpeg|png)$/i,'.800.
 let data=read(dataKey,[]),report=read(scanKey,null),favourites=new Set(),sharedRecords=new Map(),sharedReady=false,sessionToken=null,onlySaved=false,page=1,pageSize=24;
 const pending=new Set();let syncVersion=0;
 function sharedStatus(message,error=false){$('#shared-status').textContent=message;$('#shared-status').className='meta'+(error?' save-error':'');}
-function scanStatus(){const complete=report?.complete;$('#status').className='status'+(report&&!complete?' error':'');$('#status').textContent=report?(complete?'All regions scanned':'Incomplete scan — results may be missing')+' · '+new Date(report.at).toLocaleString():'No listings fetched yet. Refresh to scan all regions.';$('#errors').hidden=!report?.errors?.length;$('#problems').textContent=(report?.errors||[]).join('\n');}
+function scanStatus(){
+ const health=scanFreshness(report);$('#status').className='status'+(!report?.complete||health.overdue?' error':'');
+ const scanned=health.lastCompleteAt?new Date(health.lastCompleteAt).toLocaleString():'not yet';
+ $('#status').textContent=!report?'No listings fetched yet.':!report.complete?'Incomplete scan — some results may be outdated. Last complete scan: '+scanned:health.overdue?'Scan overdue — results may be outdated. Last successful scan: '+scanned+' ('+health.ageMinutes+' minutes ago).':'Last successful scan: '+scanned+' ('+health.ageMinutes+' minutes ago).';
+ $('#errors').hidden=!report?.errors?.length;$('#problems').textContent=(report?.errors||[]).join('\n');
+}
 function savedForType(){return [...sharedRecords.values()].filter(x=>isPropertyType(x,propertyType));}
 function render(){
  const selected=[...document.querySelectorAll('#regions input:checked')].map(e=>e.value);
@@ -62,7 +67,21 @@ $('#sources').innerHTML=Object.entries(regions).map(([key,name])=>'<a target="_b
 if($('#riga-buildings')){$('#riga-buildings').value=read('riga-building-types-v2','all');$('#riga-buildings').addEventListener('input',()=>write('riga-building-types-v2',$('#riga-buildings').value));}
 for(const element of document.querySelectorAll('input,select'))element.addEventListener('input',()=>{page=1;if(element.id==='page-size')pageSize=Number(element.value);render();});
 for(const selector of ['#pagination-top','#pagination-bottom'])$(selector).onclick=event=>{const button=event.target.closest('[data-page]');if(!button||button.disabled)return;page+=button.dataset.page==='next'?1:-1;render();$('#results-top').scrollIntoView({behavior:'smooth',block:'start'});};
-async function loadSnapshot(){const response=await fetch(snapshotURL+(snapshotURL.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!response.ok)throw Error('Snapshot unavailable');const snapshot=await response.json();data=snapshot.data;report=snapshot.report;write(dataKey,data);write(scanKey,report);scanStatus();render();}
+let listingRefreshInFlight=null;
+async function loadSnapshot(){
+ if(listingRefreshInFlight)return listingRefreshInFlight;
+ listingRefreshInFlight=(async()=>{
+  const response=await fetch(snapshotURL+(snapshotURL.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(20000)});if(!response.ok)throw Error('Snapshot unavailable');
+  const snapshot=await response.json(),before=new Set(data.map(x=>x.id)),added=snapshot.data.filter(x=>!before.has(x.id)).length;
+  if(!report||snapshot.report.at>=report.at){data=snapshot.data;report=snapshot.report;write(dataKey,data);write(scanKey,report);}
+  scanStatus();render();$('#listing-sync-status').textContent=(added?added+' new listings received. ':'')+'Checking for new results every minute · Last checked '+new Date().toLocaleTimeString();
+ })();
+ try{return await listingRefreshInFlight}finally{listingRefreshInFlight=null;}
+}
+async function refreshListingsAutomatically(){
+ scanStatus();if(document.visibilityState!=='visible')return;
+ try{await loadSnapshot()}catch{$('#listing-sync-status').textContent='Could not check for new listings. Retrying automatically.';}
+}
 $('#refresh').onclick=async()=>{
  const button=$('#refresh');button.disabled=true;
  try{if(staticMode){await loadSnapshot();await syncSaves();return;}
@@ -74,5 +93,6 @@ $('#refresh').onclick=async()=>{
 scanStatus();render();sharedStatus('Connecting to shared saved properties…');
 Promise.all([loadSnapshot(),syncSaves()]).then(migrateLocalSaves).catch(()=>{if(!sharedReady)sharedStatus('Shared saves are temporarily unavailable. Retrying shortly.',true);});
 setInterval(()=>{if(document.visibilityState==='visible'&&!pending.size)syncSaves().then(migrateLocalSaves).catch(()=>sharedStatus('Shared saves could not sync. Retrying shortly.',true));},10000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!pending.size)syncSaves().catch(()=>{});});
+setInterval(refreshListingsAutomatically,60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshListingsAutomatically();if(!pending.size)syncSaves().catch(()=>{});}});
 `;

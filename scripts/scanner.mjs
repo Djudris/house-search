@@ -20,5 +20,7 @@ export async function scan(type,{previous=null,fetchPage=async(region,page)=>{
     for(const [id,listing] of regional)found.set(id,listing);
   }}
   await Promise.all([nextRegion(),nextRegion()]);
-  return {data:[...found.values()],report:{at:new Date().toISOString(),complete:errors.length===0,errors,pages}};
+  const at=new Date().toISOString();
+  const lastCompleteAt=errors.length===0?at:previous?.report?.complete?previous.report.at:previous?.report?.lastCompleteAt||null;
+  return {data:[...found.values()],report:{at,lastCompleteAt,complete:errors.length===0,errors,pages}};
 }
