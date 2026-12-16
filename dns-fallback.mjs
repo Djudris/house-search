@@ -1,0 +1,7 @@
+// Local fallback for machines without a working system DNS configuration.
+// TLS hostname verification remains enabled for both DNS and source requests.
+import dns from 'node:dns';
+import https from 'node:https';
+const original=dns.lookup.bind(dns),cache=new Map();
+function resolve(host){const cached=cache.get(host);if(cached&&cached.until>Date.now())return Promise.resolve(cached.address);return new Promise((resolve,reject)=>{const req=https.get({hostname:'1.1.1.1',servername:'cloudflare-dns.com',path:'/dns-query?name='+encodeURIComponent(host)+'&type=A',headers:{Host:'cloudflare-dns.com',accept:'application/dns-json'},timeout:10000},res=>{let body='';res.on('data',c=>body+=c);res.on('end',()=>{try{const answer=JSON.parse(body).Answer?.find(x=>x.type===1);if(!answer)throw Error('DNS returned no address');cache.set(host,{address:answer.data,until:Date.now()+Math.min(answer.TTL,300)*1000});resolve(answer.data)}catch(e){reject(e)}})});req.on('error',reject);req.on('timeout',()=>req.destroy(Error('DNS query timed out')))});}
+dns.lookup=function(host,options,callback){if(typeof options==='function'){callback=options;options={}}if(!/^(www|i)\.ss\.(com|lv)$/.test(host))return original(host,options,callback);original(host,options,(error,address,family)=>{if(!error)return callback(null,address,family);resolve(host).then(address=>options?.all?callback(null,[{address,family:4}]):callback(null,address,4),callback)})};
