@@ -1,6 +1,6 @@
 # Free hosting with GitHub Pages and Discord alerts
 
-This setup uses a public GitHub repository, free standard GitHub Actions runners, and GitHub Pages. No third-party hosting account, paid runner, or npm dependencies are required. The dashboard and listing snapshots are public. Webhook URLs are stored only in Actions secrets. Browser favourites remain on each device.
+This setup uses a public GitHub repository, free standard GitHub Actions runners, and GitHub Pages. No third-party hosting account, paid runner, or npm dependencies are required. The dashboard and listing snapshots are public. Webhook URLs are stored only in Actions secrets. Saved properties use a separate shared database, visible and editable by all site visitors. See `services/shared-saves/README.md`.
 
 ## Publish
 
