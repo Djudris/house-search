@@ -12,3 +12,10 @@ export function scanFreshness(report,now=Date.now()){
  const ageMinutes=Number.isFinite(timestamp)?Math.max(0,Math.floor((now-timestamp)/60000)):null;
  return {ageMinutes,overdue:ageMinutes===null||ageMinutes>=15,lastCompleteAt:at||null};
 }
+
+export function compareAdDates(a,b,oldestFirst=false){
+ const first=Date.parse(a.adDate),second=Date.parse(b.adDate);
+ if(!Number.isFinite(first))return Number.isFinite(second)?1:0;
+ if(!Number.isFinite(second))return -1;
+ return oldestFirst?first-second:second-first;
+}

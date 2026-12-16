@@ -59,3 +59,10 @@ test('old successful scans are marked overdue and partial scans retain the last 
  const recent=new Date(now-5*60*1000).toISOString();assert(!scanFreshness({complete:true,at:recent},now).overdue);
  assert.equal(scanFreshness({complete:false,at:new Date(now).toISOString(),lastCompleteAt:old},now).ageMinutes,180);
 });
+test('ad date sorting is optional, chronological and leaves unknown dates at the end',async()=>{
+ const dated={...snapshot,data:[{...snapshot.data[0],title:'Old dated property',price:50000,adDate:'2026-12-01T10:00:00Z'},{...snapshot.data[1],title:'New dated property',price:60000,adDate:'2026-12-16T10:00:00Z'},{...snapshot.data[2],title:'Unknown dated property',price:40000}]};
+ const one=browser(dated,new Map());await settle();const grid=()=>one.elements.get('#grid').innerHTML;
+ assert(grid().indexOf('Unknown dated property')<grid().indexOf('Old dated property'));
+ const sort=one.elements.get('#sort');sort.value='dateDesc';sort.listeners.input();assert(grid().indexOf('New dated property')<grid().indexOf('Old dated property'));assert(grid().indexOf('Old dated property')<grid().indexOf('Unknown dated property'));
+ sort.value='dateAsc';sort.listeners.input();assert(grid().indexOf('Old dated property')<grid().indexOf('New dated property'));assert.match(grid(),/SS ad date:/);
+});

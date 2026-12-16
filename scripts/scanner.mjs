@@ -1,7 +1,8 @@
 import '../dns-fallback.mjs';
 import worker from '../dist/server/index.js';
+import {enrichAdDates,fetchAdDate} from './ad-dates.mjs';
 export const regionsByType={houses:['riga','riga-region','jelgava-and-reg','ogre-and-reg','jurmala'],flats:['riga','riga-region']};
-export async function scan(type,{previous=null,fetchPage=async(region,page)=>{
+export async function scan(type,{previous=null,fetchDate=fetchAdDate,fetchPage=async(region,page)=>{
   const response=await worker.fetch(new Request(`http://local/api/listings?type=${type}&region=${region}&page=${page}`));
   const result=await response.json();if(!response.ok||result.error)throw Error(result.error||'Source unavailable');return result;
 },pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
@@ -20,7 +21,8 @@ export async function scan(type,{previous=null,fetchPage=async(region,page)=>{
     for(const [id,listing] of regional)found.set(id,listing);
   }}
   await Promise.all([nextRegion(),nextRegion()]);
+  const dates=await enrichAdDates([...found.values()],{previous,fetchDate,pause});
   const at=new Date().toISOString();
   const lastCompleteAt=errors.length===0?at:previous?.report?.complete?previous.report.at:previous?.report?.lastCompleteAt||null;
-  return {data:[...found.values()],report:{at,lastCompleteAt,complete:errors.length===0,errors,pages}};
+  return {data:dates.listings,report:{at,lastCompleteAt,complete:errors.length===0,errors,pages,adDatesMissing:dates.missing,adDateFetchFailures:dates.failed}};
 }

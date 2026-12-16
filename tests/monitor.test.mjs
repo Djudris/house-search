@@ -28,7 +28,7 @@ test('Discord prevents mentions and Telegram uses plain text; transport failures
 });
 test('scanner follows pagination, retains previous region on failure, marks result incomplete',async()=>{
  const old={...listing('old'),region:'riga'};const seen=[];
- const result=await scan('flats',{previous:{data:[old]},pause:async()=>{},fetchPage:async(region,page)=>{
+ const result=await scan('flats',{previous:{data:[old]},fetchDate:async()=>null,pause:async()=>{},fetchPage:async(region,page)=>{
  seen.push([region,page]);if(region==='riga'&&page===2)throw Error('source down');return {listings:[{...listing(region+page),region}],next:region==='riga'};
  }});assert(!result.report.complete);assert(result.data.some(x=>x.id==='old'));assert(seen.some(([r,p])=>r==='riga'&&p===2));assert.equal(result.report.errors.length,1);
 });

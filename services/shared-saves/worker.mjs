@@ -10,7 +10,7 @@ export function sanitizeListing(input){
  const text=(key,max=300)=>typeof input[key]==='string'?input[key].slice(0,max):'';
  const number=key=>Number.isFinite(input[key])&&input[key]>=0?input[key]:null;
  let image=null;try{const url=new URL(input.image);if(url.protocol==='https:'&&url.hostname==='i.ss.com'&&url.pathname.startsWith('/gallery/'))image=url.href}catch{}
- return {id:input.id,url:'https://www.ss.com'+input.id,type,title:text('title',1000),location:text('location'),region:text('region',80),regionName:text('regionName',100),price:number('price'),area:number('area'),rooms:number('rooms'),floors:text('floors',30),building:text('building',60),land:text('land',60),image};
+ return {id:input.id,url:'https://www.ss.com'+input.id,type,adDate:typeof input.adDate==='string'&&Number.isFinite(Date.parse(input.adDate))?new Date(input.adDate).toISOString():null,title:text('title',1000),location:text('location'),region:text('region',80),regionName:text('regionName',100),price:number('price'),area:number('area'),rooms:number('rooms'),floors:text('floors',30),building:text('building',60),land:text('land',60),image};
 }
 export default {async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');

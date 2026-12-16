@@ -25,3 +25,7 @@ Run `node scan.mjs --flats` to update the initial flats snapshot. The Refresh li
 Both tabs show 24 properties per page, with 48 and 96 also available. Filters reset to the first page. Everyone on the site uses the same saved list; changes sync automatically within ten seconds. Browser favourites migrate once when loading this update. See [the shared saves service](services/shared-saves/README.md).
 
 The open page reloads published listing snapshots every minute and when brought back into view. The scan status shows the age of the last successful scan and marks it overdue after 15 minutes. A fresh page check is distinct from a fresh SS.com crawl: GitHub scheduled workflows can be delayed.
+
+## Ad date sorting
+
+Price low-to-high remains the default. Both tabs also offer Ad date: newest first and oldest first, using SS.com's reported `Datums` timestamp in Latvia time. Dates are shown on cards and missing dates sort last. This is separate from scan time or first discovery. Dates are cached; current first-page ads are refreshed regularly and older ads at least daily when scans run.
