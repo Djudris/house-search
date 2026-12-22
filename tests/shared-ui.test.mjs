@@ -6,7 +6,7 @@ test('pagination bounds pages and sizes without dropping or repeating properties
  assert.equal(paginate(items,999,24).page,3);assert.equal(paginate(items,0,24).page,1);assert.equal(paginate([],1,24).from,0);assert.equal(paginate(items,5,48).page,2);assert.equal(paginate(items,1,7).pageSize,24);
 });
 function browser(snapshot,store,localSeed={},type='flats'){
- const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
+ const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#gt-only','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
  const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'price','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24','#min-year':'2014','#min-engine':'2'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
  const regions=(type==='cars'?['latvia']:['riga','riga-region']).map(value=>({value,checked:true,addEventListener(){}}));
  const intervals=[],events={};let failSnapshot=false;const local=new Map(Object.entries(localSeed));
@@ -20,7 +20,7 @@ function browser(snapshot,store,localSeed={},type='flats'){
    return Response.json({listings:[...store.values()]});
   }throw Error('Unexpected request '+path);
  };
- const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:(fn,ms)=>intervals.push({fn,ms}),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(name,fn){events[name]=fn}}});
+ const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:(fn,ms)=>intervals.push({fn,ms}),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#gt-only','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(name,fn){events[name]=fn}}});
  const html=pageHTML(type,true);vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1],context);
  return {elements,context,intervals,local,events,replaceSnapshot(value){snapshot=value},failSnapshot(value){failSnapshot=value}};
 }
@@ -73,4 +73,12 @@ test('garage renders car specs and stricter filters, and shared car saves stay s
  one.elements.get('#min-year').value='2015';one.elements.get('#min-year').listeners.input();assert.match(one.elements.get('#count').textContent,/1 matching/);
  const id=cars.data[1].id;await one.elements.get('#grid').onclick({target:{closest:()=>({dataset:{save:id}})}});assert(store.has(id));
  const second=browser(cars,store,{},'cars');await settle();assert.equal(second.elements.get('#saved').textContent,'Saved (1)');const flats=browser(snapshot,store);await settle();assert.equal(flats.elements.get('#saved').textContent,'Saved (0)');
+});
+test('GT checkbox filters descriptions as well as titles, resets pagination, and is off by default',async()=>{
+ const car=(n,title,description)=>({id:'/msg/lv/transport/cars/bmw/530/gt'+n+'.html',url:'https://www.ss.com/msg/lv/transport/cars/bmw/530/gt'+n+'.html',type:'cars',region:'latvia',regionName:'Latvia',location:'BMW 530',model:'530',title,description,year:2014,engineLiters:3,engine:'3.0 diesel',transmission:'automatic',mileageKm:200000,price:8000+n});
+ const cars={data:[car(1,'BMW 530 diesel','Full description only: Gran Turismo'),car(2,'BMW 530 GT','Comfortable car'),car(3,'BMW 530 diesel','A regular sedan'),car(4,'BMW GTS','Sport version')],report:snapshot.report};
+ const store=new Map(),one=browser(cars,store,{},'cars');await settle();assert.equal(one.elements.get('#gt-only').checked,false);assert.match(one.elements.get('#count').textContent,/4 matching/);
+ const checkbox=one.elements.get('#gt-only');checkbox.checked=true;checkbox.listeners.input();assert.match(one.elements.get('#count').textContent,/2 matching/);assert(!one.elements.get('#grid').innerHTML.includes('regular sedan'));assert(!one.elements.get('#grid').innerHTML.includes('BMW GTS'));
+ const id=cars.data[0].id;await one.elements.get('#grid').onclick({target:{closest:()=>({dataset:{save:id}})}});assert.equal(store.get(id).gt,true);assert.equal(store.get(id).description,undefined);
+ checkbox.checked=false;checkbox.listeners.input();assert.match(one.elements.get('#count').textContent,/4 matching/);
 });

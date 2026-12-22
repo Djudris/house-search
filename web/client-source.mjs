@@ -1,5 +1,5 @@
-import {paginate,isPropertyType,scanFreshness,compareAdDates} from './view-model.mjs';
-export const clientCode=`const paginate=${paginate.toString()};const isPropertyType=${isPropertyType.toString()};const scanFreshness=${scanFreshness.toString()};const compareAdDates=${compareAdDates.toString()};`+String.raw`
+import {paginate,isPropertyType,scanFreshness,compareAdDates,isBMWGT} from './view-model.mjs';
+export const clientCode=`const paginate=${paginate.toString()};const isPropertyType=${isPropertyType.toString()};const scanFreshness=${scanFreshness.toString()};const compareAdDates=${compareAdDates.toString()};const isBMWGT=${isBMWGT.toString()};`+String.raw`
 const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
@@ -22,7 +22,7 @@ function render(){
  const query=$('#search').value.toLocaleLowerCase(),max=Math.min(budgetLimit,Number($('#budget').value)||0),min=Number($('#area')?.value)||0;
  const live=new Map(data.map(x=>[x.id,x]));
  const source=onlySaved?savedForType().map(x=>live.get(x.id)||x):data;
- let items=source.filter(x=>(onlySaved||(selected.includes(x.region)&&(propertyType!=='flats'||matchesRigaBuilding(x,$('#riga-buildings').value))&&x.price<=max&&(isCars?(x.year>=Math.max(2014,Number($('#min-year').value)||2014)&&x.engineLiters>=Math.max(2,Number($('#min-engine').value)||2)):(x.area||0)>=min)))&&(x.title+' '+x.location+' '+x.regionName+' '+(x.building||'')).toLocaleLowerCase().includes(query));
+ let items=source.filter(x=>(onlySaved||(selected.includes(x.region)&&(propertyType!=='flats'||matchesRigaBuilding(x,$('#riga-buildings').value))&&x.price<=max&&(isCars?(x.year>=Math.max(2014,Number($('#min-year').value)||2014)&&x.engineLiters>=Math.max(2,Number($('#min-engine').value)||2)):(x.area||0)>=min)))&&(!isCars||!$('#gt-only').checked||isBMWGT(x))&&(x.title+' '+x.location+' '+x.regionName+' '+(x.building||'')).toLocaleLowerCase().includes(query));
  const sort=$('#sort').value;
  items.sort((a,b)=>sort==='dateDesc'?compareAdDates(a,b):sort==='dateAsc'?compareAdDates(a,b,true):sort==='yearDesc'?b.year-a.year:sort==='mileage'?(a.mileageKm??Infinity)-(b.mileageKm??Infinity):sort==='priceDesc'?b.price-a.price:sort==='area'?(b.area||0)-(a.area||0):sort==='unit'?(a.area?a.price/a.area:Infinity)-(b.area?b.price/b.area:Infinity):a.price-b.price);
  const result=paginate(items,page,pageSize);page=result.page;
@@ -58,13 +58,14 @@ $('#grid').onclick=async event=>{
  const button=event.target.closest('[data-save]');if(!button||!sharedReady)return;
  const id=button.dataset.save;if(pending.has(id))return;
  const listing=data.find(x=>x.id===id)||sharedRecords.get(id),wasSaved=favourites.has(id);pending.add(id);syncVersion++;render();
- try{await saveRequest(wasSaved?'DELETE':'PUT',wasSaved?'/api/saves?id='+encodeURIComponent(id):'/api/saves',wasSaved?null:{listing});if(wasSaved){sharedRecords.delete(id);favourites.delete(id)}else{sharedRecords.set(id,listing);favourites.add(id)}try{await syncSaves()}catch{sharedStatus('Your change was saved. The shared list will refresh shortly.',true)};}
+ try{await saveRequest(wasSaved?'DELETE':'PUT',wasSaved?'/api/saves?id='+encodeURIComponent(id):'/api/saves',wasSaved?null:{listing:isCars?{...listing,description:undefined,gt:isBMWGT(listing)}:listing});if(wasSaved){sharedRecords.delete(id);favourites.delete(id)}else{sharedRecords.set(id,listing);favourites.add(id)}try{await syncSaves()}catch{sharedStatus('Your change was saved. The shared list will refresh shortly.',true)};}
  catch{sharedStatus('Could not update shared saves. Please try again.',true)}finally{pending.delete(id);render();}
 };
 $('#saved').onclick=()=>{onlySaved=!onlySaved;page=1;render();};
 $('#regions').innerHTML=Object.entries(regions).map(([key,name])=>'<label><input type="checkbox" value="'+key+'" checked> '+name+'</label>').join('');
 $('#sources').innerHTML=isCars?'<a target="_blank" rel="noopener" href="https://www.ss.com/lv/transport/cars/bmw/sell/">BMW on SS.com</a>':Object.entries(regions).map(([key,name])=>'<a target="_blank" rel="noopener" href="https://www.ss.com/lv/real-estate/'+(isCars?'cars/bmw':propertyType==='flats'?'flats':'homes-summer-residences')+'/'+key+'/sell/">'+name+'</a>').join('');
 if($('#riga-buildings')){$('#riga-buildings').value=read('riga-building-types-v2','all');$('#riga-buildings').addEventListener('input',()=>write('riga-building-types-v2',$('#riga-buildings').value));}
+if($('#gt-only')){$('#gt-only').checked=read('bmw-gt-only',false);$('#gt-only').addEventListener('input',()=>write('bmw-gt-only',$('#gt-only').checked));}
 for(const element of document.querySelectorAll('input,select'))element.addEventListener('input',()=>{page=1;if(element.id==='page-size')pageSize=Number(element.value);render();});
 for(const selector of ['#pagination-top','#pagination-bottom'])$(selector).onclick=event=>{const button=event.target.closest('[data-page]');if(!button||button.disabled)return;page+=button.dataset.page==='next'?1:-1;render();$('#results-top').scrollIntoView({behavior:'smooth',block:'start'});};
 let listingRefreshInFlight=null;

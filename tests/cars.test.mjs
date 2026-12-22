@@ -23,3 +23,13 @@ test('garage is tucked into footer and car saves retain car fields without appea
  assert(garage.includes('Minimum engine L'));assert(garage.includes('Automatic transmission only'));assert(garage.includes("propertyType='cars',budgetLimit=10000"));assert(!garage.includes('Minimum size m²'));new Function(garage.match(/<script>([\s\S]*)<\/script>/)[1]);
  const saved=sanitizeListing({...parseBMWRows(row(1,2014,'2.0D','9,000')).candidates[0],...parseBMWDetails(detail())});assert.equal(saved.type,'cars');assert.equal(saved.year,2014);assert.equal(saved.transmission,'automatic');assert(isPropertyType(saved,'cars'));assert(!isPropertyType(saved,'houses'));
 });
+
+test('GT matching covers model, title and full descriptions without matching GTI/GTS',async()=>{
+ const {isBMWGT}=await import('../web/view-model.mjs');
+ for(const text of ['BMW 530 GT','BMW 530dGT','BMW530dGT','BMW530dGTxDrive','GTXDrive','GT320d','G.T.','G/T','G—T','g-t','G T','Gran Turismo','GRANTURISMO','Grand Turismo','Gran Tourismo','Gran Turissmo','Gran Turizmo','Grán Turísmo','Гран Туризмо','грандтуризмо','ГТ'])assert(isBMWGT({description:text}),text);
+ assert(isBMWGT({model:'530GT'}));assert(isBMWGT({title:'BMW Gran Turismo'}));assert(isBMWGT({gt:true}));
+ for(const text of ['GTI','BMW M4 GTS','GTX','Gran Coupe','Sportline automatic','Baggage capacity'])assert(!isBMWGT({description:text}),text);
+ const html='<div id="msg_div_msg"><div id="content_sys_div_msg"></div>Ordinary title.<br>Full description: Gran&nbsp;Turismo.<table class="options_list">'+detail()+'</table></div><footer>Related GTI ads</footer>';
+ const parsed=parseBMWDetails(html);assert(parsed.description.includes('Full description: Gran Turismo.'));assert(parsed.gt);assert(!parsed.description.includes('Related'));
+ const notGT=parseBMWDetails('<div id="msg_div_msg">Regular sedan<table class="options_list">'+detail()+'</table></div><footer>Related GT cars</footer>');assert(!notGT.gt);
+});

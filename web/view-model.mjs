@@ -19,3 +19,13 @@ export function compareAdDates(a,b,oldestFirst=false){
  if(!Number.isFinite(second))return -1;
  return oldestFirst?first-second:second-first;
 }
+
+export function isBMWGT(car){
+ if(car.gt===true)return true;
+ const text=[car.model,car.title,car.description,car.location,car.bodyStyle].filter(x=>typeof x==='string').join(' ').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+ const full=/grand?[\s\p{P}]*t(?:u|ou)ri[sz]{1,2}m[oa]/u;
+ const short=/(?:^|[^\p{L}])g[\s\p{P}]*t(?=$|[^\p{L}]|xdrive\b)/u;
+ const attachedModel=/\b(?:bmw[\s-]*)?\d{3}\p{L}?g[\s\p{P}]*t(?=$|[^\p{L}]|xdrive\b)/u;
+ const cyrillic=/(?:^|[^\p{L}])г[\s\p{P}]*т(?=$|[^\p{L}]|xdrive\b)|гранд?[\s\p{P}]*тури[зс]{1,2}м[оа]/u;
+ return full.test(text)||short.test(text)||attachedModel.test(text)||cyrillic.test(text);
+}

@@ -1,5 +1,6 @@
 import {parseAdDate} from './ad-dates.mjs';
-const clean=value=>value.replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
+import {isBMWGT} from '../web/view-model.mjs';
+const clean=value=>value.replace(/<script\b[^>]*>[\s\S]*?<\/script>|<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 const mileage=value=>{const n=Number(value.replace(/[^\d.,]/g,'').replace(',','.'));return n>0?Math.round(n*(/tūkst/i.test(value)?1000:1)):null};
 export function matchesBMW(car){return car.year>=2014&&car.engineLiters>=2&&car.price>0&&car.price<=10000&&car.transmission==='automatic';}
 export function parseBMWRows(html,page=1){
@@ -19,7 +20,10 @@ export function parseBMWRows(html,page=1){
 export function parseBMWDetails(html){
  const field=id=>clean(html.match(new RegExp(`<td\\b[^>]*id=["']tdo_${id}["'][^>]*>([\\s\\S]*?)<\\/td>`,'i'))?.[1]||'');
  const gearbox=field(35),engine=field(15);
- return {year:Number.parseInt(field(18),10)||null,engineLiters:Number.parseFloat(engine.replace(',','.'))||null,engine,transmission:/^Automāts$/i.test(gearbox)?'automatic':/^Manuāla$/i.test(gearbox)?'manual':'unknown',mileageKm:mileage(field(16)),adDate:parseAdDate(html)};
+ const descriptionHTML=html.match(/<div\b[^>]*id=["']msg_div_msg["'][^>]*>([\s\S]*?)<table\b[^>]*class=["']options_list["']/i)?.[1]||'';
+ const description=clean(descriptionHTML),bodyStyle=field(32);
+ const gt=isBMWGT({description,bodyStyle,model:field(31)});
+ return {description,bodyStyle,gt,year:Number.parseInt(field(18),10)||null,engineLiters:Number.parseFloat(engine.replace(',','.'))||null,engine,transmission:/^Automāts$/i.test(gearbox)?'automatic':/^Manuāla$/i.test(gearbox)?'manual':'unknown',mileageKm:mileage(field(16)),adDate:parseAdDate(html)};
 }
 async function readSource(url){const response=await fetch(url,{headers:{'User-Agent':'Mozilla/5.0','Accept-Language':'lv,en;q=0.8'},signal:AbortSignal.timeout(20000)});if(!response.ok){const error=Error('BMW source returned '+response.status);error.status=response.status;throw error}return response.text()}
 export async function fetchBMWPage(page){const source='https://www.ss.com/lv/transport/cars/bmw/sell/'+(page===1?'':`page${page}.html`);return {...parseBMWRows(await readSource(source),page),source,page};}
@@ -29,8 +33,8 @@ export async function scanBMW({previous=null,fetchPage=fetchBMWPage,fetchDetail=
  const cache=new Map([...(previous?.data||[]),...(previous?.detailCache||[])].map(x=>[x.id,x]));
  const found=new Map(),verifiedCache=new Map(),queue=[...candidates.values()];
  async function worker(){while(queue.length){const car=queue.shift(),old=cache.get(car.id),age=now-Date.parse(old?.detailCheckedAt);let detail=old;
-  try{if(!old||!Number.isFinite(age)||age>=86400000||(car.sourcePage===1&&age>=240000))detail={...await fetchDetail(car),detailCheckedAt:new Date(now).toISOString()};
-   const record={...car,...detail,id:car.id,url:car.url,type:'cars',price:car.price,title:car.title,image:car.image,sourcePage:car.sourcePage};verifiedCache.set(car.id,record);
+  try{if(!old||typeof old.description!=='string'||!Number.isFinite(age)||age>=86400000||(car.sourcePage===1&&age>=240000))detail={...await fetchDetail(car),detailCheckedAt:new Date(now).toISOString()};
+   const record={...car,...detail,id:car.id,url:car.url,type:'cars',price:car.price,title:car.title,image:car.image,sourcePage:car.sourcePage};record.gt=isBMWGT({...record,gt:false});verifiedCache.set(car.id,record);
    if(matchesBMW(record))found.set(car.id,record);
   }catch(error){if(error.status!==404){errors.push(car.id+': '+error.message);if(old&&matchesBMW(old))found.set(car.id,{...old,...car,transmission:old.transmission});}}
   await pause(100);
