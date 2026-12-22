@@ -5,12 +5,12 @@ async function keyFor(secret){return crypto.subtle.importKey('raw',encoder.encod
 export async function issueSession(secret){const payload=String(Math.floor(Date.now()/1000)+3600);const signature=base64url(await crypto.subtle.sign('HMAC',await keyFor(secret),encoder.encode(payload)));return payload+'.'+signature}
 export async function validSession(token,secret){if(typeof token!=='string')return false;const [expires,signature,...extra]=token.split('.');if(extra.length||!/^\d+$/.test(expires)||!signature||Number(expires)<Date.now()/1000||Number(expires)>Date.now()/1000+3660)return false;try{const bytes=Uint8Array.from(atob(signature.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));return await crypto.subtle.verify('HMAC',await keyFor(secret),bytes,encoder.encode(expires))}catch{return false}}
 export function sanitizeListing(input){
- if(!input||typeof input!=='object'||typeof input.id!=='string'||input.id.length>500||!/^\/msg\/lv\/real-estate\/(flats|homes-summer-residences)\/[a-z0-9/_-]+\.html$/i.test(input.id))throw Error('Invalid property');
- const type=input.id.includes('/flats/')?'flats':'houses';
+ if(!input||typeof input!=='object'||typeof input.id!=='string'||input.id.length>500||!/^\/msg\/lv\/(?:real-estate\/(flats|homes-summer-residences)|transport\/cars\/bmw)\/[a-z0-9/_-]+\.html$/i.test(input.id))throw Error('Invalid property');
+ const type=input.id.includes('/transport/cars/')?'cars':input.id.includes('/flats/')?'flats':'houses';
  const text=(key,max=300)=>typeof input[key]==='string'?input[key].slice(0,max):'';
  const number=key=>Number.isFinite(input[key])&&input[key]>=0?input[key]:null;
  let image=null;try{const url=new URL(input.image);if(url.protocol==='https:'&&url.hostname==='i.ss.com'&&url.pathname.startsWith('/gallery/'))image=url.href}catch{}
- return {id:input.id,url:'https://www.ss.com'+input.id,type,adDate:typeof input.adDate==='string'&&Number.isFinite(Date.parse(input.adDate))?new Date(input.adDate).toISOString():null,title:text('title',1000),location:text('location'),region:text('region',80),regionName:text('regionName',100),price:number('price'),area:number('area'),rooms:number('rooms'),floors:text('floors',30),building:text('building',60),land:text('land',60),image};
+ return {id:input.id,url:'https://www.ss.com'+input.id,type,adDate:typeof input.adDate==='string'&&Number.isFinite(Date.parse(input.adDate))?new Date(input.adDate).toISOString():null,title:text('title',1000),location:text('location'),region:text('region',80),regionName:text('regionName',100),price:number('price'),area:number('area'),rooms:number('rooms'),floors:text('floors',30),building:text('building',60),land:text('land',60),model:text('model',40),year:number('year'),engineLiters:number('engineLiters'),engine:text('engine',80),transmission:text('transmission',30),mileageKm:number('mileageKm'),image};
 }
 export default {async fetch(request,env){
  const url=new URL(request.url),origin=request.headers.get('Origin');

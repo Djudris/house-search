@@ -1,0 +1,25 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {parseBMWRows,parseBMWDetails,matchesBMW,scanBMW} from '../scripts/cars-scanner.mjs';import {pageHTML} from '../dist/server/index.js';import {isPropertyType} from '../web/view-model.mjs';import {sanitizeListing} from '../services/shared-saves/worker.mjs';
+const row=(id,year,engine,price,title='Automatic BMW')=>`<tr id="tr_${id}"><td><a href="/msg/lv/transport/cars/bmw/320/test${id}.html">${title}</a></td><td>320</td><td>${year}</td><td>${engine}</td><td>250 tūkst.</td><td>${price} €</td></tr>`;
+const detail=(gearbox='Automāts')=>`<td id="tdo_18">2014 janvāris</td><td id="tdo_15">2.0 dīzelis</td><td id="tdo_35">${gearbox}</td><td id="tdo_16">250 000</td><td>Datums: 22.12.2026 10:00</td>`;
+test('BMW source candidates enforce inclusive year, engine and price boundaries',()=>{
+ const html=row(1,2014,'2.0D','10,000')+row(2,2013,'3.0D','8,000')+row(3,2015,'1.6','7,000')+row(4,2014,'2.0D','10,001')+row(5,2018,'3.0D','9,999')+'<a href="page2.html">Next</a>';
+ const result=parseBMWRows(html);assert.equal(result.candidates.length,2);assert.equal(result.candidates[0].mileageKm,250000);assert(result.next);assert(!parseBMWRows(html,2).next);
+});
+test('transmission comes from the structured ad field, never from description',()=>{
+ const automatic=parseBMWDetails(detail()),manual=parseBMWDetails(detail('Manuāla')+'Automāts in description');
+ assert.equal(automatic.transmission,'automatic');assert.equal(automatic.year,2014);assert.equal(automatic.engineLiters,2);assert.equal(automatic.adDate,'2026-12-22T08:00:00.000Z');assert.equal(manual.transmission,'manual');
+ assert(matchesBMW({...automatic,price:10000}));assert(!matchesBMW({...manual,price:5000}));assert(!matchesBMW({...automatic,engineLiters:1.9,price:5000}));assert(!matchesBMW({...automatic,year:2013,price:5000}));
+});
+test('BMW crawl checks every page, excludes manuals and caches detail checks',async()=>{
+ const first=parseBMWRows(row(1,2014,'2.0D','9,000'),1),second=parseBMWRows(row(2,2014,'2.0D','8,000'),2);let calls=0;
+ const fetchPage=async page=>({candidates:page===1?first.candidates:second.candidates,next:page===1});
+ const result=await scanBMW({fetchPage,pause:async()=>{},fetchDetail:async car=>{calls++;return parseBMWDetails(detail(car.id.includes('test1')?'Automāts':'Manuāla'))}});
+ assert.equal(result.data.length,1);assert.equal(result.detailCache.length,2);assert.equal(result.report.pages,2);assert(result.report.complete);assert.equal(calls,2);
+ const again=await scanBMW({previous:result,fetchPage,pause:async()=>{},fetchDetail:()=>assert.fail('Cached transmission should not be fetched again')});assert.equal(again.data.length,1);
+});
+test('garage is tucked into footer and car saves retain car fields without appearing as houses',()=>{
+ const home=pageHTML('houses',true),garage=pageHTML('cars',true);assert(home.includes('<summary>More searches</summary>'));assert(home.includes('href="bmw.html"'));assert(!home.match(/<nav class="bar"[\s\S]*?<\/nav>/)[0].includes('>BMW<'));
+ assert(garage.includes('Minimum engine L'));assert(garage.includes('Automatic transmission only'));assert(garage.includes("propertyType='cars',budgetLimit=10000"));assert(!garage.includes('Minimum size m²'));new Function(garage.match(/<script>([\s\S]*)<\/script>/)[1]);
+ const saved=sanitizeListing({...parseBMWRows(row(1,2014,'2.0D','9,000')).candidates[0],...parseBMWDetails(detail())});assert.equal(saved.type,'cars');assert.equal(saved.year,2014);assert.equal(saved.transmission,'automatic');assert(isPropertyType(saved,'cars'));assert(!isPropertyType(saved,'houses'));
+});

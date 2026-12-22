@@ -4,8 +4,8 @@ const $=s=>document.querySelector(s);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
 const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
-const dataKey=propertyType==='flats'?'flats':'houses',scanKey=propertyType==='flats'?'flats-scan':'scan';
-const snapshotURL=staticMode?(propertyType==='flats'?'data/flats-snapshot.json':'data/snapshot.json'):'/api/snapshot?type='+propertyType;
+const isCars=propertyType==='cars';const dataKey=isCars?'cars':propertyType==='flats'?'flats':'houses',scanKey=isCars?'cars-scan':propertyType==='flats'?'flats-scan':'scan';
+const snapshotURL=staticMode?(isCars?'data/cars-snapshot.json':propertyType==='flats'?'data/flats-snapshot.json':'data/snapshot.json'):'/api/snapshot?type='+propertyType;
 const imageURL=image=>staticMode?image.replace(/\.th2?\.(jpg|jpeg|png)$/i,'.800.$1'):'/api/image?url='+encodeURIComponent(image)+'&quality=large';
 let data=read(dataKey,[]),report=read(scanKey,null),favourites=new Set(),sharedRecords=new Map(),sharedReady=false,sessionToken=null,onlySaved=false,page=1,pageSize=24;
 const pending=new Set();let syncVersion=0;
@@ -19,18 +19,18 @@ function scanStatus(){
 function savedForType(){return [...sharedRecords.values()].filter(x=>isPropertyType(x,propertyType));}
 function render(){
  const selected=[...document.querySelectorAll('#regions input:checked')].map(e=>e.value);
- const query=$('#search').value.toLocaleLowerCase(),max=Math.min(budgetLimit,Number($('#budget').value)||0),min=Number($('#area').value)||0;
+ const query=$('#search').value.toLocaleLowerCase(),max=Math.min(budgetLimit,Number($('#budget').value)||0),min=Number($('#area')?.value)||0;
  const live=new Map(data.map(x=>[x.id,x]));
  const source=onlySaved?savedForType().map(x=>live.get(x.id)||x):data;
- let items=source.filter(x=>(onlySaved||(selected.includes(x.region)&&(propertyType!=='flats'||matchesRigaBuilding(x,$('#riga-buildings').value))&&x.price<=max&&(x.area||0)>=min))&&(x.title+' '+x.location+' '+x.regionName+' '+(x.building||'')).toLocaleLowerCase().includes(query));
+ let items=source.filter(x=>(onlySaved||(selected.includes(x.region)&&(propertyType!=='flats'||matchesRigaBuilding(x,$('#riga-buildings').value))&&x.price<=max&&(isCars?(x.year>=Math.max(2014,Number($('#min-year').value)||2014)&&x.engineLiters>=Math.max(2,Number($('#min-engine').value)||2)):(x.area||0)>=min)))&&(x.title+' '+x.location+' '+x.regionName+' '+(x.building||'')).toLocaleLowerCase().includes(query));
  const sort=$('#sort').value;
- items.sort((a,b)=>sort==='dateDesc'?compareAdDates(a,b):sort==='dateAsc'?compareAdDates(a,b,true):sort==='priceDesc'?b.price-a.price:sort==='area'?(b.area||0)-(a.area||0):sort==='unit'?(a.area?a.price/a.area:Infinity)-(b.area?b.price/b.area:Infinity):a.price-b.price);
+ items.sort((a,b)=>sort==='dateDesc'?compareAdDates(a,b):sort==='dateAsc'?compareAdDates(a,b,true):sort==='yearDesc'?b.year-a.year:sort==='mileage'?(a.mileageKm??Infinity)-(b.mileageKm??Infinity):sort==='priceDesc'?b.price-a.price:sort==='area'?(b.area||0)-(a.area||0):sort==='unit'?(a.area?a.price/a.area:Infinity)-(b.area?b.price/b.area:Infinity):a.price-b.price);
  const result=paginate(items,page,pageSize);page=result.page;
  $('#count').textContent=result.total+(onlySaved?' saved properties':' matching offers');
  $('#saved').textContent='Saved ('+savedForType().length+')';$('#saved').setAttribute('aria-pressed',String(onlySaved));$('#saved').classList.toggle('primary',onlySaved);
  const pager='<button data-page="previous"'+(page===1?' disabled':'')+'>Previous</button><span>Page '+page+' of '+result.pages+' · '+result.from+'–'+result.to+' of '+result.total+'</span><button data-page="next"'+(page===result.pages?' disabled':'')+'>Next</button>';
  $('#pagination-top').innerHTML=pager;$('#pagination-bottom').innerHTML=pager;
- $('#grid').innerHTML=result.items.map(x=>'<article class="card"><div class="photo">'+(x.image?'<img loading="lazy" src="'+esc(imageURL(x.image))+'" alt="Property listing photo" onerror="this.hidden=true">':'No photo')+'</div><button class="save" data-save="'+esc(x.id)+'" aria-label="'+(favourites.has(x.id)?'Unsave':'Save')+' property for everyone" aria-pressed="'+favourites.has(x.id)+'"'+(!sharedReady||pending.has(x.id)?' disabled':'')+'>'+(pending.has(x.id)?'Saving…':favourites.has(x.id)?'♥ Saved':'♡ Save')+'</button><div class="body"><div class="meta">'+esc(x.regionName)+'</div>'+(!live.has(x.id)?'<p class="archive">Not in latest results · verify original ad</p>':'')+'<div class="price">'+Number(x.price).toLocaleString('en-IE')+' €</div><h2>'+esc(x.location)+'</h2><p class="meta">'+(x.adDate?'SS ad date: '+esc(new Date(x.adDate).toLocaleString('en-GB',{timeZone:'Europe/Riga',dateStyle:'medium',timeStyle:'short'})):'SS ad date unavailable')+'</p><p class="meta">'+esc(x.title)+'</p><div class="spec"><span>'+(x.area?x.area+' m²':'Area unknown')+'</span><span>'+esc(propertyType==='flats'?x.rooms+' rooms · '+x.building:'Land '+(x.land||'unknown'))+'</span></div><a href="'+esc(x.url)+'" target="_blank" rel="noopener">View original listing</a></div></article>').join('');
+ $('#grid').innerHTML=result.items.map(x=>'<article class="card"><div class="photo">'+(x.image?'<img loading="lazy" src="'+esc(imageURL(x.image))+'" alt="Property listing photo" onerror="this.hidden=true">':'No photo')+'</div><button class="save" data-save="'+esc(x.id)+'" aria-label="'+(favourites.has(x.id)?'Unsave':'Save')+' listing for everyone" aria-pressed="'+favourites.has(x.id)+'"'+(!sharedReady||pending.has(x.id)?' disabled':'')+'>'+(pending.has(x.id)?'Saving…':favourites.has(x.id)?'♥ Saved':'♡ Save')+'</button><div class="body"><div class="meta">'+esc(x.regionName)+'</div>'+(!live.has(x.id)?'<p class="archive">Not in latest results · verify original ad</p>':'')+'<div class="price">'+Number(x.price).toLocaleString('en-IE')+' €</div><h2>'+esc(x.location)+'</h2><p class="meta">'+(x.adDate?'SS ad date: '+esc(new Date(x.adDate).toLocaleString('en-GB',{timeZone:'Europe/Riga',dateStyle:'medium',timeStyle:'short'})):'SS ad date unavailable')+'</p><p class="meta">'+esc(x.title)+'</p><div class="spec"><span>'+(isCars?x.year:x.area?x.area+' m²':'Area unknown')+'</span><span>'+esc(isCars?(x.engine||x.engineLiters+' L')+' · Automatic'+(x.mileageKm?' · '+Number(x.mileageKm).toLocaleString('en-GB')+' km':''):propertyType==='flats'?x.rooms+' rooms · '+x.building:'Land '+(x.land||'unknown'))+'</span></div><a href="'+esc(x.url)+'" target="_blank" rel="noopener">View original listing</a></div></article>').join('');
  $('#empty').hidden=!!items.length;
  $('#empty').innerHTML=onlySaved?'<h2>No saved properties here yet</h2><p>Save a property and it will appear for both of you. Search applies here; the other filters do not.</p>':data.length?'<h2>No matches for these filters</h2><p>Try more regions or a broader search.</p>':report&&!report.complete?'<h2>Listings could not be loaded</h2><p>Open Source details for the error, then retry.</p>':'<h2>Your search starts here</h2><p>Refresh listings to load the latest scan.</p>';
 }
@@ -47,7 +47,7 @@ async function syncSaves(){
  sharedStatus('Saved properties are shared with everyone on this site. Changes sync automatically.');render();
 }
 async function migrateLocalSaves(){
- if(read('shared-saves-migrated-v1',false))return;
+ if(isCars||read('shared-saves-migrated-v1',false))return;
  const old=read('favourites',[]);if(!old.length){write('shared-saves-migrated-v1',true);return;}
  const candidates=new Map([...read('houses',[]),...read('flats',[]),...data].map(x=>[x.id,x]));
  const missing=old.filter(id=>!favourites.has(id)&&candidates.has(id));
@@ -63,7 +63,7 @@ $('#grid').onclick=async event=>{
 };
 $('#saved').onclick=()=>{onlySaved=!onlySaved;page=1;render();};
 $('#regions').innerHTML=Object.entries(regions).map(([key,name])=>'<label><input type="checkbox" value="'+key+'" checked> '+name+'</label>').join('');
-$('#sources').innerHTML=Object.entries(regions).map(([key,name])=>'<a target="_blank" rel="noopener" href="https://www.ss.com/lv/real-estate/'+(propertyType==='flats'?'flats':'homes-summer-residences')+'/'+key+'/sell/">'+name+'</a>').join('');
+$('#sources').innerHTML=isCars?'<a target="_blank" rel="noopener" href="https://www.ss.com/lv/transport/cars/bmw/sell/">BMW on SS.com</a>':Object.entries(regions).map(([key,name])=>'<a target="_blank" rel="noopener" href="https://www.ss.com/lv/real-estate/'+(isCars?'cars/bmw':propertyType==='flats'?'flats':'homes-summer-residences')+'/'+key+'/sell/">'+name+'</a>').join('');
 if($('#riga-buildings')){$('#riga-buildings').value=read('riga-building-types-v2','all');$('#riga-buildings').addEventListener('input',()=>write('riga-building-types-v2',$('#riga-buildings').value));}
 for(const element of document.querySelectorAll('input,select'))element.addEventListener('input',()=>{page=1;if(element.id==='page-size')pageSize=Number(element.value);render();});
 for(const selector of ['#pagination-top','#pagination-bottom'])$(selector).onclick=event=>{const button=event.target.closest('[data-page]');if(!button||button.disabled)return;page+=button.dataset.page==='next'?1:-1;render();$('#results-top').scrollIntoView({behavior:'smooth',block:'start'});};

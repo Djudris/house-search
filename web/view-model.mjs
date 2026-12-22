@@ -5,7 +5,7 @@ export function paginate(items,page=1,pageSize=24){
  const start=(current-1)*size;
  return {items:items.slice(start,start+size),page:current,pages,total:items.length,from:items.length?start+1:0,to:Math.min(start+size,items.length),pageSize:size};
 }
-export function isPropertyType(listing,type){return (listing.type||(listing.id.includes('/flats/')?'flats':'houses'))===type;}
+export function isPropertyType(listing,type){return (listing.type||(listing.id.includes('/transport/cars/')?'cars':listing.id.includes('/flats/')?'flats':'houses'))===type;}
 export function scanFreshness(report,now=Date.now()){
  const at=report?.complete?report.at:report?.lastCompleteAt;
  const timestamp=at?Date.parse(at):NaN;

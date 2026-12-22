@@ -5,14 +5,14 @@ test('pagination bounds pages and sizes without dropping or repeating properties
  for(let page=1;page<=3;page++)all.push(...paginate(items,page,24).items);assert.deepEqual(all,items);
  assert.equal(paginate(items,999,24).page,3);assert.equal(paginate(items,0,24).page,1);assert.equal(paginate([],1,24).from,0);assert.equal(paginate(items,5,48).page,2);assert.equal(paginate(items,1,7).pageSize,24);
 });
-function browser(snapshot,store,localSeed={}){
- const selectors=['#search','#sort','#budget','#area','#riga-buildings','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
- const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'price','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
- const regions=['riga','riga-region'].map(value=>({value,checked:true,addEventListener(){}}));
+function browser(snapshot,store,localSeed={},type='flats'){
+ const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
+ const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'price','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24','#min-year':'2014','#min-engine':'2'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
+ const regions=(type==='cars'?['latvia']:['riga','riga-region']).map(value=>({value,checked:true,addEventListener(){}}));
  const intervals=[],events={};let failSnapshot=false;const local=new Map(Object.entries(localSeed));
  const fetchFn=async(url,options={})=>{
   const path=new URL(url,'https://djudris.github.io/house-search/').pathname;
-  if(path.endsWith('/data/flats-snapshot.json')){if(failSnapshot)throw Error('offline');return Response.json(snapshot);}
+  if((path.endsWith('/data/flats-snapshot.json')||path.endsWith('/data/cars-snapshot.json'))){if(failSnapshot)throw Error('offline');return Response.json(snapshot);}
   if(path==='/api/session')return Response.json({token:'test-session'});
   if(path==='/api/saves'){
    if(options.method==='PUT'){const listing=JSON.parse(options.body).listing;store.set(listing.id,listing);return Response.json({saved:true})}
@@ -20,8 +20,8 @@ function browser(snapshot,store,localSeed={}){
    return Response.json({listings:[...store.values()]});
   }throw Error('Unexpected request '+path);
  };
- const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:(fn,ms)=>intervals.push({fn,ms}),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(name,fn){events[name]=fn}}});
- const html=pageHTML('flats',true);vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1],context);
+ const context=vm.createContext({Response,AbortSignal,URL,console,fetch:fetchFn,setInterval:(fn,ms)=>intervals.push({fn,ms}),localStorage:{getItem:key=>local.get(key)||null,setItem:(key,value)=>local.set(key,value)},document:{visibilityState:'visible',querySelector:selector=>elements.get(selector)||null,querySelectorAll:selector=>selector==='#regions input:checked'?regions.filter(x=>x.checked):[...['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#page-size'].map(x=>elements.get(x)),...regions],addEventListener(name,fn){events[name]=fn}}});
+ const html=pageHTML(type,true);vm.runInContext(html.match(/<script>([\s\S]*)<\/script>/)[1],context);
  return {elements,context,intervals,local,events,replaceSnapshot(value){snapshot=value},failSnapshot(value){failSnapshot=value}};
 }
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve))};
@@ -65,4 +65,12 @@ test('ad date sorting is optional, chronological and leaves unknown dates at the
  assert(grid().indexOf('Unknown dated property')<grid().indexOf('Old dated property'));
  const sort=one.elements.get('#sort');sort.value='dateDesc';sort.listeners.input();assert(grid().indexOf('New dated property')<grid().indexOf('Old dated property'));assert(grid().indexOf('Old dated property')<grid().indexOf('Unknown dated property'));
  sort.value='dateAsc';sort.listeners.input();assert(grid().indexOf('Old dated property')<grid().indexOf('New dated property'));assert.match(grid(),/SS ad date:/);
+});
+
+test('garage renders car specs and stricter filters, and shared car saves stay separate from flats',async()=>{
+ const cars={data:[{id:'/msg/lv/transport/cars/bmw/320/one.html',url:'https://www.ss.com/msg/lv/transport/cars/bmw/320/one.html',type:'cars',region:'latvia',regionName:'Latvia',location:'BMW 320',model:'320',title:'BMW 320 diesel',year:2014,engineLiters:2,engine:'2.0 dīzelis',transmission:'automatic',mileageKm:200000,price:8000},{id:'/msg/lv/transport/cars/bmw/520/two.html',url:'https://www.ss.com/msg/lv/transport/cars/bmw/520/two.html',type:'cars',region:'latvia',regionName:'Latvia',location:'BMW 520',model:'520',title:'BMW 520 diesel',year:2016,engineLiters:2,engine:'2.0 dīzelis',transmission:'automatic',mileageKm:180000,price:10000}],report:snapshot.report};
+ const store=new Map(),one=browser(cars,store,{},'cars');await settle();assert.match(one.elements.get('#count').textContent,/2 matching/);const grid=one.elements.get('#grid').innerHTML;assert(grid.includes('Automatic'));assert(grid.includes('200,000 km'));assert(!grid.includes('m²'));assert(!grid.includes('Land '));
+ one.elements.get('#min-year').value='2015';one.elements.get('#min-year').listeners.input();assert.match(one.elements.get('#count').textContent,/1 matching/);
+ const id=cars.data[1].id;await one.elements.get('#grid').onclick({target:{closest:()=>({dataset:{save:id}})}});assert(store.has(id));
+ const second=browser(cars,store,{},'cars');await settle();assert.equal(second.elements.get('#saved').textContent,'Saved (1)');const flats=browser(snapshot,store);await settle();assert.equal(flats.elements.get('#saved').textContent,'Saved (0)');
 });

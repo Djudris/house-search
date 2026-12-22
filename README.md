@@ -29,3 +29,11 @@ The open page reloads published listing snapshots every minute and when brought 
 ## Ad date sorting
 
 Price low-to-high remains the default. Both tabs also offer Ad date: newest first and oldest first, using SS.com's reported `Datums` timestamp in Latvia time. Dates are shown on cards and missing dates sort last. This is separate from scan time or first discovery. Dates are cached; current first-page ads are refreshed regularly and older ads at least daily when scans run.
+
+## BMW garage
+
+Open `bmw.html` on the hosted site, or `/?type=cars` locally. The entry is tucked into **More searches** in the footer. This is a discreet entry, not access control; the page remains public.
+
+The scanner covers all BMW sale listings across Latvia, accepting model years 2014 onward, prices through €10,000 inclusive, engines at least 2.0 L, and automatic transmission confirmed from the ad's structured field. Manual and unverified transmissions are excluded. It caches detail checks, revisits first-page candidates regularly, and refreshes older checks daily when scans run. Ad dates, pagination, mileage/year sorting, stricter filters, and shared saves are supported. Cars are scanned by the same workflow; they are not added to the existing property-notification stream.
+
+Run `node scan.mjs --cars` for a manual BMW scan. As with the property views, GitHub's scheduled-trigger delays remain an external limitation; the UI reports the actual scan age.
