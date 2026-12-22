@@ -21,8 +21,8 @@ export function compareAdDates(a,b,oldestFirst=false){
 }
 
 export function isBMWGT(car){
- if(car.gt===true)return true;
- const text=[car.model,car.title,car.description,car.location,car.bodyStyle].filter(x=>typeof x==='string').join(' ').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+ if(car.gt===true&&car.gtMatchVersion===2)return true;
+ const text=[car.model,car.title,car.description,car.location,car.bodyStyle].filter(x=>typeof x==='string').join(' ').replace(/&(?:amp;)?gt;/gi,'>').replace(/&(?:amp;)?lt;/gi,'<').replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi,(_,hex,decimal)=>{const code=parseInt(hex||decimal,hex?16:10);return code>0&&code<=0x10ffff?String.fromCodePoint(code):' ';}).replace(/&nbsp;|&quot;|&apos;|&amp;/gi,' ').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
  const full=/grand?[\s\p{P}]*t(?:u|ou)ri[sz]{1,2}m[oa]/u;
  const short=/(?:^|[^\p{L}])g[\s\p{P}]*t(?=$|[^\p{L}]|xdrive\b)/u;
  const attachedModel=/\b(?:bmw[\s-]*)?\d{3}\p{L}?g[\s\p{P}]*t(?=$|[^\p{L}]|xdrive\b)/u;

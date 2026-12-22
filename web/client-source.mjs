@@ -58,7 +58,7 @@ $('#grid').onclick=async event=>{
  const button=event.target.closest('[data-save]');if(!button||!sharedReady)return;
  const id=button.dataset.save;if(pending.has(id))return;
  const listing=data.find(x=>x.id===id)||sharedRecords.get(id),wasSaved=favourites.has(id);pending.add(id);syncVersion++;render();
- try{await saveRequest(wasSaved?'DELETE':'PUT',wasSaved?'/api/saves?id='+encodeURIComponent(id):'/api/saves',wasSaved?null:{listing:isCars?{...listing,description:undefined,gt:isBMWGT(listing)}:listing});if(wasSaved){sharedRecords.delete(id);favourites.delete(id)}else{sharedRecords.set(id,listing);favourites.add(id)}try{await syncSaves()}catch{sharedStatus('Your change was saved. The shared list will refresh shortly.',true)};}
+ try{await saveRequest(wasSaved?'DELETE':'PUT',wasSaved?'/api/saves?id='+encodeURIComponent(id):'/api/saves',wasSaved?null:{listing:isCars?{...listing,description:undefined,gt:isBMWGT(listing),gtMatchVersion:2}:listing});if(wasSaved){sharedRecords.delete(id);favourites.delete(id)}else{sharedRecords.set(id,listing);favourites.add(id)}try{await syncSaves()}catch{sharedStatus('Your change was saved. The shared list will refresh shortly.',true)};}
  catch{sharedStatus('Could not update shared saves. Please try again.',true)}finally{pending.delete(id);render();}
 };
 $('#saved').onclick=()=>{onlySaved=!onlySaved;page=1;render();};
