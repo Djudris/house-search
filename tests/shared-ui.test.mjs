@@ -7,7 +7,7 @@ test('pagination bounds pages and sizes without dropping or repeating properties
 });
 function browser(snapshot,store,localSeed={},type='flats'){
  const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#gt-only','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
- const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'price','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24','#min-year':'2014','#min-engine':'2'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
+ const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'dateDesc','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24','#min-year':'2014','#min-engine':'2'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
  const regions=(type==='cars'?['latvia']:['riga','riga-region']).map(value=>({value,checked:true,addEventListener(){}}));
  const intervals=[],events={};let failSnapshot=false;const local=new Map(Object.entries(localSeed));
  const fetchFn=async(url,options={})=>{
@@ -59,11 +59,11 @@ test('old successful scans are marked overdue and partial scans retain the last 
  const recent=new Date(now-5*60*1000).toISOString();assert(!scanFreshness({complete:true,at:recent},now).overdue);
  assert.equal(scanFreshness({complete:false,at:new Date(now).toISOString(),lastCompleteAt:old},now).ageMinutes,180);
 });
-test('ad date sorting is optional, chronological and leaves unknown dates at the end',async()=>{
+test('newest ads appear by default, with price and oldest-first sorts still available',async()=>{
  const dated={...snapshot,data:[{...snapshot.data[0],title:'Old dated property',price:50000,adDate:'2026-12-01T10:00:00Z'},{...snapshot.data[1],title:'New dated property',price:60000,adDate:'2026-12-16T10:00:00Z'},{...snapshot.data[2],title:'Unknown dated property',price:40000}]};
  const one=browser(dated,new Map());await settle();const grid=()=>one.elements.get('#grid').innerHTML;
- assert(grid().indexOf('Unknown dated property')<grid().indexOf('Old dated property'));
- const sort=one.elements.get('#sort');sort.value='dateDesc';sort.listeners.input();assert(grid().indexOf('New dated property')<grid().indexOf('Old dated property'));assert(grid().indexOf('Old dated property')<grid().indexOf('Unknown dated property'));
+ assert(grid().indexOf('New dated property')<grid().indexOf('Old dated property'));assert(grid().indexOf('Old dated property')<grid().indexOf('Unknown dated property'));
+ const sort=one.elements.get('#sort');sort.value='price';sort.listeners.input();assert(grid().indexOf('Unknown dated property')<grid().indexOf('Old dated property'));sort.value='dateDesc';sort.listeners.input();assert(grid().indexOf('New dated property')<grid().indexOf('Old dated property'));assert(grid().indexOf('Old dated property')<grid().indexOf('Unknown dated property'));
  sort.value='dateAsc';sort.listeners.input();assert(grid().indexOf('Old dated property')<grid().indexOf('New dated property'));assert.match(grid(),/SS ad date:/);
 });
 

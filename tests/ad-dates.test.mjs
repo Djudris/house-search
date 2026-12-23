@@ -5,11 +5,11 @@ test('SS ad dates use Latvia local time in winter and summer',()=>{
  assert.equal(parseAdDate('Datums: 16.07.2026 13:06'),'2026-07-16T10:06:00.000Z');
  assert.equal(parseAdDate('Datums: 31.02.2026 13:06'),null);assert.equal(parseAdDate('No date'),null);
 });
-test('newest and oldest ordering put unknown dates last; price remains the default option',()=>{
+test('newest and oldest ordering put unknown dates last; newest first is the default for all lists',()=>{
  const old={id:'old',adDate:'2026-12-01T10:00:00Z'},fresh={id:'new',adDate:'2026-12-16T10:00:00Z'},unknown={id:'unknown'};
  assert.deepEqual([unknown,old,fresh].sort(compareAdDates).map(x=>x.id),['new','old','unknown']);
  assert.deepEqual([unknown,old,fresh].sort((a,b)=>compareAdDates(a,b,true)).map(x=>x.id),['old','new','unknown']);
- for(const type of ['houses','flats']){const html=pageHTML(type,true);assert.match(html,/<select id="sort"[^>]*><option value="price">/);assert(html.includes('Ad date: newest first'));}
+ for(const type of ['houses','flats','cars']){const html=pageHTML(type,true);assert.match(html,/<select id="sort"[^>]*><option value="dateDesc" selected>/);assert(html.includes('Ad date: newest first'));}
 });
 test('date cache avoids fetching unchanged older pages while refreshing new and newly promoted ads',async()=>{
  const now=Date.now(),date='2026-12-01T10:00:00.000Z',checked=new Date(now-300000).toISOString();

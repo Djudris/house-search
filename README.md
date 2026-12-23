@@ -28,7 +28,7 @@ The open page reloads published listing snapshots every minute and when brought 
 
 ## Ad date sorting
 
-Price low-to-high remains the default. Both tabs also offer Ad date: newest first and oldest first, using SS.com's reported `Datums` timestamp in Latvia time. Dates are shown on cards and missing dates sort last. This is separate from scan time or first discovery. Dates are cached; current first-page ads are refreshed regularly and older ads at least daily when scans run.
+Ad date: newest first is the default on Houses, Flats and BMW. Price and oldest-first sorting remain available, using SS.com's reported `Datums` timestamp in Latvia time. Dates are shown on cards and missing dates sort last. This is separate from scan time or first discovery. Dates are cached; current first-page ads are refreshed regularly and older ads at least daily when scans run.
 
 ## BMW garage
 
