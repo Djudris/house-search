@@ -29,3 +29,8 @@ export function isBMWGT(car){
  const cyrillic=/(?:^|[^\p{L}])г[\s\p{P}]*т(?=$|[^\p{L}]|xdrive\b)|гранд?[\s\p{P}]*тури[зс]{1,2}м[оа]/u;
  return full.test(text)||short.test(text)||attachedModel.test(text)||cyrillic.test(text);
 }
+
+export function isBMW12Series(car){
+ const model=String(car.model||car.location||'').normalize('NFKD').replace(/\p{M}/gu,'').trim().replace(/^bmw[\s-]*/i,'');
+ return /^m?[12]\d{2}(?=$|\D)/i.test(model)||/^[12](?:\s*\.?\s*(?:series|serija))?$/i.test(model)||/^m2(?:\s|$)/i.test(model);
+}

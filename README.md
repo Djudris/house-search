@@ -39,3 +39,5 @@ The scanner covers all BMW sale listings across Latvia, accepting model years 20
 Run `node scan.mjs --cars` for a manual BMW scan. As with the property views, GitHub's scheduled-trigger delays remain an external limitation; the UI reports the actual scan age.
 
 The BMW garage includes an optional **GT / Gran Turismo only** checkbox. Matching checks the model, listing title and full ad description; it recognises GT, G.T., model-attached abbreviations, Gran Turismo / GranTurismo / Tourismo spelling variants, and Cyrillic forms. It avoids GTI/GTS badge matches. This is broad text matching, so an ad mentioning another GT can also match. The option starts off and remembers your selection. Saved-car snapshots preserve their GT classification without storing the full description.
+
+The BMW garage hides 1 and 2 Series by default. Check **Show 1 & 2 Series** to include them immediately; this preference is remembered in the browser. The crawler still collects them so no rescan is needed. X1 and X2 stay visible. The series filter also applies to the saved-cars view without removing saved records.

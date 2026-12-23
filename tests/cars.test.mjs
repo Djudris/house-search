@@ -45,3 +45,10 @@ test('regression: HTML greater-than entities and old cached flags never count as
  assert(isBMWGT({description:'BMW &#71;&#84; 320d'}));assert(isBMWGT({description:'F34 GT &gt; Heated seats'}));
  const parsed=parseBMWDetails('<div id="msg_div_msg">Regular sedan &gt; Heated seats &gt; Alloys<table class="options_list">'+detail('Automāts 8 ātrumi')+'</table></div>');assert.equal(parsed.transmission,'automatic');assert.equal(parsed.gt,false);assert.equal(parsed.detailParserVersion,2);
 });
+
+test('1 and 2 Series classification uses the model and preserves X1/X2 and larger series',async()=>{
+ const {isBMW12Series}=await import('../web/view-model.mjs');
+ for(const model of ['116','118d','120i','M135i','218','220d','M240i','1. sērija','2 Series','BMW 118','M2'])assert(isBMW12Series({model}),model);
+ for(const model of ['318','320','530','730','X1','X2','i3','M3'])assert(!isBMW12Series({model,title:'Trade for BMW 118'}),model);
+ assert(isBMW12Series({location:'BMW 218'}));assert(!isBMW12Series({model:'320',description:'BMW 120'}));
+});
