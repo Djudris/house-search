@@ -5,14 +5,15 @@ test('pagination bounds pages and sizes without dropping or repeating properties
  for(let page=1;page<=3;page++)all.push(...paginate(items,page,24).items);assert.deepEqual(all,items);
  assert.equal(paginate(items,999,24).page,3);assert.equal(paginate(items,0,24).page,1);assert.equal(paginate([],1,24).from,0);assert.equal(paginate(items,5,48).page,2);assert.equal(paginate(items,1,7).pageSize,24);
 });
-function browser(snapshot,store,localSeed={},type='flats'){
- const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#gt-only','#include-1-2','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top'];
+function browser(snapshot,store,localSeed={},type='flats',scanService=()=>({configured:false,phase:'unconfigured'})){
+ const selectors=['#search','#sort','#budget','#area','#riga-buildings','#min-year','#min-engine','#gt-only','#include-1-2','#page-size','#regions','#sources','#status','#listing-sync-status','#shared-status','#errors','#problems','#count','#saved','#pagination-top','#pagination-bottom','#grid','#empty','#refresh','#results-top','#sync-all','#full-sync-status','#sync-run-link'];
  const elements=new Map(selectors.map(selector=>[selector,{id:selector.slice(1),value:({'#search':'','#sort':'dateDesc','#budget':'120000','#area':'0','#riga-buildings':'projects','#page-size':'24','#min-year':'2014','#min-engine':'2'})[selector]||'',innerHTML:'',textContent:'',disabled:false,hidden:false,listeners:{},classList:{toggle(){}},addEventListener(name,fn){this.listeners[name]=fn},setAttribute(key,value){this[key]=value},scrollIntoView(){}}]));
  const regions=(type==='cars'?['latvia']:['riga','riga-region']).map(value=>({value,checked:true,addEventListener(){}}));
  const intervals=[],events={};let failSnapshot=false;const local=new Map(Object.entries(localSeed));
  const fetchFn=async(url,options={})=>{
   const path=new URL(url,'https://djudris.github.io/house-search/').pathname;
   if((path.endsWith('/data/flats-snapshot.json')||path.endsWith('/data/cars-snapshot.json'))){if(failSnapshot)throw Error('offline');return Response.json(snapshot);}
+  if(path==='/api/sync')return Response.json(scanService(options));
   if(path==='/api/session')return Response.json({token:'test-session'});
   if(path==='/api/saves'){
    if(options.method==='PUT'){const listing=JSON.parse(options.body).listing;store.set(listing.id,listing);return Response.json({saved:true})}
@@ -84,4 +85,18 @@ test('GT checkbox filters descriptions as well as titles, resets pagination, and
  const checkbox=one.elements.get('#gt-only');checkbox.checked=true;checkbox.listeners.input();assert.match(one.elements.get('#count').textContent,/2 matching/);assert(!one.elements.get('#grid').innerHTML.includes('regular sedan'));assert(!one.elements.get('#grid').innerHTML.includes('BMW GTS'));
  const id=cars.data[0].id;await one.elements.get('#grid').onclick({target:{closest:()=>({dataset:{save:id}})}});assert.equal(store.get(id).gt,true);assert.equal(store.get(id).description,undefined);
  checkbox.checked=false;checkbox.listeners.input();assert.match(one.elements.get('#count').textContent,/4 matching/);
+});
+
+test('full scans dispatch all lists explicitly and wait for published snapshots before claiming receipt',async()=>{
+ let state={configured:true,phase:'idle'},requests=[];
+ const scanService=options=>{if(options.method==='POST'){requests.push(JSON.parse(options.body));state={configured:true,phase:'requested',run:{id:42,createdAt:new Date(Date.now()+1000).toISOString()}}}return state};
+ const one=browser(snapshot,new Map(),{},'flats',scanService);await settle();assert.equal(requests.length,0);assert.equal(one.elements.get('#sync-all').disabled,false);
+ await one.elements.get('#sync-all').onclick();assert.deepEqual(requests,[{automatic:false}]);assert.equal(one.elements.get('#sync-all').disabled,true);
+ state={...state,phase:'complete'};await vm.runInContext('checkFullSync()',one.context);assert(!one.elements.get('#full-sync-status').textContent.includes('has received'));
+ one.replaceSnapshot({...snapshot,report:{...snapshot.report,at:new Date(Date.now()+2000).toISOString()}});await vm.runInContext('checkFullSync()',one.context);assert.match(one.elements.get('#full-sync-status').textContent,/has received/);
+});
+test('opening stale listings requests one automatic full scan and an active scan is reused',async()=>{
+ const old={...snapshot,report:{...snapshot.report,at:new Date(Date.now()-600000).toISOString()}},requests=[];
+ const scanService=options=>{if(options.method==='POST')requests.push(JSON.parse(options.body));return {configured:true,phase:requests.length?'requested':'idle'}};
+ const one=browser(old,new Map(),{},'flats',scanService);await settle();assert.deepEqual(requests,[{automatic:true}]);await vm.runInContext('requestFullSync(true)',one.context);assert.equal(requests.length,1);
 });

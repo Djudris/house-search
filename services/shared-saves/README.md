@@ -14,3 +14,11 @@ Saving one property never replaces the entire list, avoiding overwrites when two
 The client refreshes shared saves every ten seconds while the tab is visible and on returning to the tab. Failures are shown explicitly. Old browser favourites are migrated once per device to the shared list when the app loads. The list is stored outside scan snapshots and is unaffected by cron scans or deployments.
 
 Schema migrations are immutable after deployment. Copy subsequent Worker and migration changes into the hosting checkout and publish using the Sites workflow; a GitHub Pages deployment alone does not deploy this API.
+
+## All-list scan trigger
+
+`GET /api/sync` reports GitHub workflow progress. `POST /api/sync` requires the existing visitor session and dispatches the fixed `property-monitor.yml` workflow on `main`; clients cannot choose repositories, workflows or branches. The `sync_control` migration provides an atomic dispatch lease across tabs. Active workflows are reused. Automatic requests skip scans completed within five minutes.
+
+Configure the server-only secret `GITHUB_SCAN_TOKEN` with a fine-grained GitHub token restricted to `Djudris/house-search`, repository permission **Actions: Read and write**. Apply `0001_sync_control.sql` and redeploy after setting the secret. Never put this token in GitHub Pages or a browser bundle. Without it, the endpoint reports `configured: false` and the scan button remains disabled.
+
+The UI requests an all-list scan when opened with results older than five minutes, and checks while visible. This does not fix GitHub's scheduled-trigger delays or guarantee five-minute scanning while the website is closed. Completion is displayed separately from receipt of newly published snapshots. Houses/flats notifications use the existing scan workflow; BMW notifications remain unchanged.

@@ -22,6 +22,7 @@ export default {async fetch(request,env){
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(!env.DB||!env.SAVE_SIGNING_KEY)return json({error:'Shared saves are not configured'},503);
  if(url.pathname==='/api/session'&&request.method==='POST')return json({token:await issueSession(env.SAVE_SIGNING_KEY)});
+ if(url.pathname==='/api/sync')return syncRoute(request,env,json);
  if(url.pathname!=='/api/saves')return json({error:'Not found'},404);
  if(request.method==='GET'){
   const result=await env.DB.prepare('SELECT listing_json, saved_at FROM saved_properties ORDER BY saved_at DESC').all();
@@ -42,3 +43,49 @@ export default {async fetch(request,env){
   return json({saved:false,id});
  }catch(error){if(error.message==='Invalid property'||error instanceof SyntaxError)return json({error:'Invalid property'},400);console.error('Shared saves database operation failed');return json({error:'Could not update shared saves'},500);}
 }};
+
+const workflowPath='/repos/Djudris/house-search/actions/workflows/property-monitor.yml';
+async function github(env,path,method='GET',body){
+ let response;try{response=await(env.GITHUB_FETCH||fetch)('https://api.github.com'+path,{method,headers:{Authorization:'Bearer '+env.GITHUB_SCAN_TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2026-03-10','User-Agent':'house-search-sync',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)})}catch{throw Error('GitHub is temporarily unreachable')}
+ if(!response.ok)throw Error(response.status===401||response.status===403?'The scan service GitHub credential needs attention':'GitHub scan request failed (HTTP '+response.status+')');
+ const text=await response.text();if(!text)return {};try{return JSON.parse(text)}catch{throw Error('GitHub returned an invalid scan response')}
+}
+function runInfo(run){return run?{id:run.id,status:run.status,conclusion:run.conclusion,createdAt:run.created_at,completedAt:run.status==='completed'?run.updated_at:null,url:'https://github.com/Djudris/house-search/actions/runs/'+run.id}:null;}
+async function syncState(env){
+ const control=await env.DB.prepare("SELECT * FROM sync_control WHERE id = 'all'").first();
+ const result=await github(env,workflowPath+'/runs?per_page=5');const runs=result.workflow_runs||[];
+ const active=runs.find(run=>run.status!=='completed');
+ let run=active||runs.find(run=>run.id===control?.run_id);
+ if(!run&&control?.run_id)run=await github(env,'/repos/Djudris/house-search/actions/runs/'+control.run_id);
+ if(!run&&control)run=runs.find(run=>run.event==='workflow_dispatch'&&run.display_title?.includes(control.request_id));
+ if(!run&&control&&Date.now()-control.requested_at<120000)return {configured:true,phase:'requested',requestedAt:control.requested_at,retryAfter:5,run:null};
+ if(!run&&control)return {configured:true,phase:'failed',run:null,requestedAt:control.requested_at,retryAfter:0};
+ run??=runs[0];
+ let phase=run?.status==='completed'?(run.conclusion==='success'?'complete':'failed'):run?'queued':control?'failed':'idle';
+ if(run?.status==='in_progress'){
+  const result=await github(env,'/repos/Djudris/house-search/actions/runs/'+run.id+'/jobs');const steps=(result.jobs||[]).flatMap(job=>job.steps||[]),current=steps.find(step=>step.status==='in_progress');
+  phase=current&&/deploy|upload|build|configure-pages/i.test(current.name)?'publishing':current&&/scan and notify/i.test(current.name)?'scanning':'starting';
+ }
+ return {configured:true,phase,run:runInfo(run),requestedAt:control?.requested_at||null,retryAfter:0};
+}
+export async function syncRoute(request,env,json){
+ if(!env.GITHUB_SCAN_TOKEN)return json({configured:false,phase:'unconfigured',error:'Full scans are not configured yet'},request.method==='GET'?200:503);
+ if(!['GET','POST'].includes(request.method))return json({error:'Method not allowed'},405);
+ if(request.method==='POST'&&!await validSession(request.headers.get('Authorization')?.replace(/^Bearer /,''),env.SAVE_SIGNING_KEY))return json({error:'Session expired'},401);
+ try{
+  if(request.method==='GET')return json(await syncState(env));
+  const body=await request.text();if(body.length>1000)return json({error:'Request too large'},413);let input={};try{input=body?JSON.parse(body):{}}catch{return json({error:'Invalid request'},400)}
+  const automatic=input.automatic===true,state=await syncState(env),now=Date.now();
+  if(['requested','queued','starting','scanning','publishing'].includes(state.phase))return json({...state,reused:true},202);
+  if(automatic&&state.run?.conclusion==='success'&&now-Date.parse(state.run.completedAt)<300000)return json({...state,reused:true,reason:'recent-scan'});
+  const id=crypto.randomUUID();
+  const claimed=await env.DB.prepare("INSERT INTO sync_control (id, request_id, requested_at, lease_until, run_id) VALUES ('all', ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET request_id=excluded.request_id, requested_at=excluded.requested_at, lease_until=excluded.lease_until, run_id=NULL WHERE sync_control.lease_until <= ? RETURNING request_id").bind(id,now,now+60000,now).first();
+  if(!claimed){const control=await env.DB.prepare("SELECT * FROM sync_control WHERE id='all'").first();return json({...state,reused:true,reason:'cooldown',retryAfter:Math.max(1,Math.ceil((control.lease_until-now)/1000))},202)}
+  try{
+   const result=await github(env,workflowPath+'/dispatches','POST',{ref:'main',inputs:{request_source:automatic?'website-auto':'website-button',request_id:id}});
+   const runId=result.workflow_run_id||null;
+   if(runId)await env.DB.prepare("UPDATE sync_control SET run_id = ? WHERE id='all' AND request_id = ?").bind(runId,id).run();
+   return json({configured:true,phase:'requested',requestedAt:now,retryAfter:5,run:runId?{id:runId,status:'queued',conclusion:null,createdAt:new Date(now).toISOString(),completedAt:null,url:'https://github.com/Djudris/house-search/actions/runs/'+runId}:null},202);
+  }catch(error){await env.DB.prepare("DELETE FROM sync_control WHERE id='all' AND request_id=?").bind(id).run();throw error;}
+ }catch(error){console.error('Full scan service request failed');return json({configured:true,phase:'unavailable',error:error.message},502)}
+}

@@ -39,7 +39,7 @@ async function saveRequest(method,path,body,retry=true){
  const options={method,headers:{Authorization:'Bearer '+sessionToken,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)};
  let r=await fetch(sharedAPI+path,options);
  if(r.status===401&&retry){sessionToken=null;return saveRequest(method,path,body,false);}
- if(!r.ok)throw Error('Could not update shared saves');return r.json();
+ if(!r.ok){const error=await r.json().catch(()=>({}));throw Error(error.error||'Could not update the service');}return r.json();
 }
 async function syncSaves(){
  const version=++syncVersion;const response=await fetch(sharedAPI+'/api/saves',{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Could not load shared saves');
@@ -84,6 +84,31 @@ async function refreshListingsAutomatically(){
  scanStatus();if(document.visibilityState!=='visible')return;
  try{await loadSnapshot()}catch{$('#listing-sync-status').textContent='Could not check for new listings. Retrying automatically.';}
 }
+let fullSync=null,scanRequestInFlight=false,scanPollInFlight=false,lastAutoAttempt=0;
+const activePhases=['requested','queued','starting','scanning','publishing'];
+function showFullSync(state){
+ fullSync=state;const active=activePhases.includes(state.phase);
+ $('#sync-all').disabled=!state.configured||active||scanRequestInFlight;
+ $('#sync-all').textContent=active?'Sync in progress…':'Sync all now';
+ const messages={unconfigured:'Full scans need server setup. Reload listings fetches the latest published results.',requested:'All-list scan requested. Waiting for GitHub…',queued:'All-list scan queued.',starting:'All-list scan starting…',scanning:'Scanning houses, flats and BMWs…',publishing:'Publishing updated listings…',complete:'Latest all-list workflow finished. Published results are checked every minute.',failed:'The latest all-list scan failed. Open View scan for details; cached results remain available.',idle:'Sync all now scans houses, flats and BMWs. Stale results request a scan automatically while this page is open.'};
+ $('#full-sync-status').textContent=state.error||messages[state.phase]||'Scan service temporarily unavailable. Retrying shortly.';
+ const link=$('#sync-run-link');link.hidden=!state.run?.id;if(state.run?.id)link.href='https://github.com/Djudris/house-search/actions/runs/'+state.run.id;
+}
+async function checkFullSync(){
+ if(scanPollInFlight)return;scanPollInFlight=true;
+ try{const response=await fetch(sharedAPI+'/api/sync',{cache:'no-store',signal:AbortSignal.timeout(25000)});const state=await response.json();if(!response.ok)throw Error(state.error||'Scan service unavailable');showFullSync(state);
+  if(state.phase==='complete'&&state.run?.id){await loadSnapshot();if(report?.complete&&Date.parse(report.at)>=Date.parse(state.run.createdAt))$('#full-sync-status').textContent='All-list scan finished. This list has received the published results.';}
+ }catch(error){$('#full-sync-status').textContent=error.message;}finally{scanPollInFlight=false;}
+}
+async function requestFullSync(automatic=false){
+ if(scanRequestInFlight||!fullSync?.configured||activePhases.includes(fullSync.phase))return;
+ if(automatic){const scanned=report?.lastCompleteAt||report?.at;if(document.visibilityState!=='visible'||(scanned&&Date.now()-Date.parse(scanned)<300000)||Date.now()-lastAutoAttempt<300000)return;lastAutoAttempt=Date.now();}
+ scanRequestInFlight=true;$('#sync-all').disabled=true;
+ try{const result=await saveRequest('POST','/api/sync',{automatic});showFullSync(result);await syncSaves();}
+ catch(error){$('#full-sync-status').textContent='Could not request a full scan. '+error.message;}
+ finally{scanRequestInFlight=false;$('#sync-all').disabled=!fullSync?.configured||activePhases.includes(fullSync?.phase);}
+}
+$('#sync-all').onclick=()=>requestFullSync(false);
 $('#refresh').onclick=async()=>{
  const button=$('#refresh');button.disabled=true;
  try{if(staticMode){await loadSnapshot();await syncSaves();return;}
@@ -95,6 +120,8 @@ $('#refresh').onclick=async()=>{
 scanStatus();render();sharedStatus('Connecting to shared saved properties…');
 Promise.all([loadSnapshot(),syncSaves()]).then(migrateLocalSaves).catch(()=>{if(!sharedReady)sharedStatus('Shared saves are temporarily unavailable. Retrying shortly.',true);});
 setInterval(()=>{if(document.visibilityState==='visible'&&!pending.size)syncSaves().then(migrateLocalSaves).catch(()=>sharedStatus('Shared saves could not sync. Retrying shortly.',true));},10000);
-setInterval(refreshListingsAutomatically,60000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshListingsAutomatically();if(!pending.size)syncSaves().catch(()=>{});}});
+setInterval(async()=>{await refreshListingsAutomatically();await checkFullSync();await requestFullSync(true);},60000);
+Promise.allSettled([loadSnapshot(),checkFullSync()]).then(()=>requestFullSync(true));
+setInterval(()=>{if(document.visibilityState==='visible'&&activePhases.includes(fullSync?.phase))checkFullSync();},15000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refreshListingsAutomatically().then(checkFullSync).then(()=>requestFullSync(true));if(!pending.size)syncSaves().catch(()=>{});}});
 `;
